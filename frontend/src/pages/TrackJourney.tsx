@@ -91,7 +91,7 @@ export default function TrackJourney() {
   const journeyStatus = initialState?.journeyStatus ?? journey?.status ?? 'SCHEDULED'
 
   return (
-    <div className="flex min-h-screen flex-col bg-mist">
+    <div className="flex min-h-[100dvh] flex-col bg-mist">
       {/* Header */}
       <div className="sticky top-0 z-10 border-b border-line bg-white px-4 py-3">
         <div className="container-page flex items-center gap-4">
@@ -136,7 +136,7 @@ export default function TrackJourney() {
 
       {/* Map — full remaining height */}
       <div className="relative flex-1 p-4">
-        <div className="h-full min-h-[55vh] overflow-hidden rounded-2xl shadow-card">
+        <div className="h-full min-h-[55dvh] overflow-hidden rounded-2xl shadow-card">
           {lat !== null && lon !== null
             ? <MapArea lat={lat} lon={lon} />
             : <NoLocationPlaceholder />

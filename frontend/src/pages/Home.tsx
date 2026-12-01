@@ -1,330 +1,258 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import {
-  Search,
-  MapPin,
-  ShieldCheck,
-  Tag,
-  Navigation,
-  Lock,
-  ArrowRight,
-  ChevronDown,
   CalendarDays,
-  Users,
-  Car,
+  CarFront,
+  Check,
+  ChevronRight,
+  CircleHelp,
+  Clock3,
+  Package,
+  Search,
+  ShieldCheck,
   Star,
-  Route,
-  CheckCircle2,
-  type LucideIcon,
+  Users,
 } from 'lucide-react'
 import { Button } from '@/components/ui'
+import { LocationInputCard, RideSectionTitle, RideTypeCard, RouteMap } from '@/components/ride/RideComponents'
+import { journeysService, locationsService } from '@/services/journeys.service'
+import { useAuth } from '@/context/AuthContext'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 
-const destinations = [
-  { name: 'Kigali', region: 'Capital' },
-  { name: 'Musanze', region: 'Northern Province' },
-  { name: 'Rubavu', region: 'Western Province' },
-  { name: 'Huye', region: 'Southern Province' },
-  { name: 'Nyagatare', region: 'Eastern Province' },
-  { name: 'Rusizi', region: 'Western Province' },
-  { name: 'Karongi', region: 'Western Province' },
-  { name: 'Muhanga', region: 'Southern Province' },
-]
-
-const steps: { icon: LucideIcon; title: string; text: string }[] = [
-  { icon: Search, title: 'Search', text: 'Enter your departure, destination, travel date and number of seats.' },
-  { icon: CalendarDays, title: 'Book', text: 'Compare verified drivers and vehicles, then reserve your seats securely.' },
-  { icon: Navigation, title: 'Travel', text: 'Track your vehicle live and ride with a verified, rated driver.' },
-]
-
-const features: { icon: LucideIcon; title: string; text: string }[] = [
-  { icon: ShieldCheck, title: 'Verified drivers', text: 'Every driver passes identity, licence and vehicle document checks before approval.' },
-  { icon: Tag, title: 'Transparent pricing', text: 'See the seat price and service fee up front. No surprises at pickup.' },
-  { icon: Navigation, title: 'Live tracking', text: 'Follow your vehicle in real time once your booking is confirmed.' },
-  { icon: Lock, title: 'Secure payments', text: 'Pay with Mobile Money. Payments are verified on our secure backend.' },
-]
-
-const faqs = [
-  { q: 'Do I need an account to search for rides?', a: 'No. You can search available journeys freely. You only need an account to complete a booking.' },
-  { q: 'How are drivers verified?', a: 'Drivers submit identity documents and their driving licence, and register vehicles with registration and insurance documents. Administrators review and approve each driver and vehicle before they can publish journeys.' },
-  { q: 'What payment methods are supported?', a: 'MTN Mobile Money and Airtel Money are supported through a secure payment gateway. Cash bookings may be enabled by administrators.' },
-  { q: 'Can I track my vehicle?', a: 'Yes. Once your booking is confirmed, you can follow your vehicle live on the map during the journey.' },
-  { q: 'How are prices determined?', a: 'Drivers set the price per seat. TEGA PRIVÉ adds a configurable passenger service fee, and drivers pay a commission. All figures are shown transparently.' },
-]
-
-function SectionHeading({ eyebrow, title, subtitle }: { eyebrow: string; title: string; subtitle?: string }) {
-  return (
-    <div className="max-w-2xl">
-      <span className="eyebrow">{eyebrow}</span>
-      <h2 className="mt-3 font-display text-3xl font-semibold text-forest sm:text-4xl">{title}</h2>
-      {subtitle && <p className="mt-3 text-ink/60">{subtitle}</p>}
-    </div>
-  )
+function formatRwf(amount: number) {
+  return new Intl.NumberFormat('en-RW', { style: 'currency', currency: 'RWF', maximumFractionDigits: 0 }).format(amount)
 }
 
-function HeroField({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
-  return (
-    <div>
-      <label className="label text-ink/70">{label}</label>
-      <div className="flex items-center gap-2 rounded-xl border border-line bg-white px-3 focus-within:border-gold focus-within:ring-2 focus-within:ring-gold/30">
-        <Icon className="h-4 w-4 shrink-0 text-gold-dark" />
-        {children}
-      </div>
-    </div>
-  )
+function rideLabel(category: string) {
+  if (category === 'LUXURY') return 'Luxury'
+  if (category === 'SUV' || category === 'VAN') return 'Comfort'
+  return 'Standard'
+}
+
+function getLocalDateString() {
+  const date = new Date()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
 }
 
 export default function Home() {
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const showTabletMap = useMediaQuery('(min-width: 768px) and (min-height: 501px)')
+  const { data: locations, isLoading: locationsLoading, isError: locationsError, refetch } = useQuery({
+    queryKey: ['locations'],
+    queryFn: locationsService.list,
+  })
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [date, setDate] = useState('')
   const [passengers, setPassengers] = useState('1')
-  const [openFaq, setOpenFaq] = useState<number | null>(0)
+  const [rideMode, setRideMode] = useState<'driver' | 'package'>('driver')
+  const [formError, setFormError] = useState<string | null>(null)
+  const originId = locations?.find((location) => location.name === from)?.id
+  const destinationId = locations?.find((location) => location.name === to)?.id
 
-  const onSearch = (e: FormEvent) => {
-    e.preventDefault()
+  const { data: journeys, isLoading: journeysLoading, isError: journeysError, refetch: retryJourneys } = useQuery({
+    queryKey: ['journeys', 'home-preview', originId, destinationId, date, passengers],
+    queryFn: () => journeysService.search({
+      originId: originId!,
+      destinationId: destinationId!,
+      date,
+      seats: Number(passengers),
+    }),
+    enabled: !!originId && !!destinationId && !!date && date >= getLocalDateString() && from !== to,
+  })
+  const featuredJourney = journeys?.[0]
+
+  const swapLocations = () => {
+    setFrom(to)
+    setTo(from)
+    setFormError(null)
+  }
+
+  const onSearch = (event: FormEvent) => {
+    event.preventDefault()
+    if (!from.trim() || !to.trim()) {
+      setFormError('Choose both a pick-up and a destination.')
+      return
+    }
+    if (from === to) {
+      setFormError('Choose two different cities for your journey.')
+      return
+    }
+    if (!originId || !destinationId) {
+      setFormError('Choose each city from the suggestions so we can find matching rides.')
+      return
+    }
+    if (!date) {
+      setFormError('Choose a travel date to find available rides.')
+      return
+    }
+    if (date < getLocalDateString()) {
+      setFormError('Choose today or a future date.')
+      return
+    }
+    setFormError(null)
     const params = new URLSearchParams()
-    if (from) params.set('from', from)
-    if (to) params.set('to', to)
-    if (date) params.set('date', date)
-    if (passengers && passengers !== '1') params.set('passengers', passengers)
+    params.set('from', from)
+    params.set('to', to)
+    params.set('date', date)
+    if (passengers !== '1') params.set('passengers', passengers)
     navigate(`/search?${params.toString()}`)
   }
 
+  const rideOptions = journeys?.slice(0, 6)
+
   return (
-    <div>
-      {/* ===== HERO ===== */}
-      <section className="relative overflow-hidden bg-forest text-white">
-        <svg className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.08]" aria-hidden="true">
-          <defs>
-            <pattern id="hero-grid" width="40" height="40" patternUnits="userSpaceOnUse">
-              <path d="M40 0H0V40" fill="none" stroke="#C5A46D" strokeWidth="1" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#hero-grid)" />
-        </svg>
-        <div className="container-page relative py-20 sm:py-28">
-          <span className="eyebrow text-gold">Your journey. Your freedom.</span>
-          <h1 className="mt-5 max-w-2xl font-display text-4xl font-semibold leading-tight sm:text-5xl">
-            Travel between Rwanda's provinces with verified drivers.
-          </h1>
-          <p className="mt-5 max-w-xl text-white/70">
-            Book a seat with trusted, rated drivers travelling from Kigali to Musanze, Rubavu, Huye and beyond.
-            Search, book, pay and track — all in one place.
-          </p>
-
-          <form onSubmit={onSearch} className="mt-10 max-w-5xl rounded-2xl bg-white p-4 text-ink shadow-card-hover sm:p-5">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <HeroField icon={MapPin} label="From">
-                <input
-                  value={from}
-                  onChange={(e) => setFrom(e.target.value)}
-                  placeholder="Kigali"
-                  className="h-11 w-full bg-transparent outline-none placeholder:text-ink/40"
-                />
-              </HeroField>
-              <HeroField icon={MapPin} label="To">
-                <input
-                  value={to}
-                  onChange={(e) => setTo(e.target.value)}
-                  placeholder="Musanze"
-                  className="h-11 w-full bg-transparent outline-none placeholder:text-ink/40"
-                />
-              </HeroField>
-              <HeroField icon={CalendarDays} label="Date">
-                <input
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className="h-11 w-full bg-transparent outline-none"
-                />
-              </HeroField>
-              <HeroField icon={Users} label="Passengers">
-                <select
-                  value={passengers}
-                  onChange={(e) => setPassengers(e.target.value)}
-                  className="h-11 w-full bg-transparent outline-none"
-                >
-                  {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                    <option key={n} value={n}>
-                      {n} {n === 1 ? 'passenger' : 'passengers'}
-                    </option>
-                  ))}
-                </select>
-              </HeroField>
-            </div>
-            <Button type="submit" size="lg" className="mt-4 w-full sm:w-auto">
-              <Search className="h-4 w-4" /> Search rides
-            </Button>
-          </form>
-        </div>
-      </section>
-
-      {/* ===== HOW IT WORKS ===== */}
-      <section id="how" className="container-page py-20">
-        <SectionHeading eyebrow="How it works" title="Three steps to your next journey" />
-        <div className="mt-12 grid gap-6 md:grid-cols-3">
-          {steps.map((s, i) => (
-            <div key={s.title} className="card p-7">
-              <div className="flex items-center gap-3">
-                <span className="grid h-11 w-11 place-items-center rounded-xl bg-forest text-gold">
-                  <s.icon className="h-5 w-5" />
-                </span>
-                <span className="font-display text-3xl font-semibold text-gold/30">0{i + 1}</span>
-              </div>
-              <h3 className="mt-5 text-lg font-semibold text-forest">{s.title}</h3>
-              <p className="mt-2 text-sm text-ink/60">{s.text}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ===== DESTINATIONS ===== */}
-      <section id="destinations" className="bg-mist py-20">
-        <div className="container-page">
-          <SectionHeading
-            eyebrow="Popular destinations"
-            title="Where TEGA PRIVÉ can take you"
-            subtitle="Routes across Rwanda, managed by our team — with more added over time."
-          />
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {destinations.map((d) => (
-              <div
-                key={d.name}
-                className="group overflow-hidden rounded-2xl border border-line bg-white shadow-card transition hover:shadow-card-hover"
-              >
-                <div className="relative h-28 bg-gradient-to-br from-forest to-forest-light">
-                  <span className="absolute right-3 top-3">
-                    <MapPin className="h-5 w-5 text-gold" />
-                  </span>
-                </div>
-                <div className="p-5">
-                  <h3 className="font-semibold text-forest">{d.name}</h3>
-                  <p className="mt-1 text-sm text-ink/60">{d.region}</p>
-                  <button
-                    onClick={() => navigate(`/search?to=${encodeURIComponent(d.name)}`)}
-                    className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-gold-dark hover:text-gold"
-                  >
-                    View rides <ArrowRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ===== WHY CHOOSE ===== */}
-      <section className="container-page py-20">
-        <SectionHeading eyebrow="Why TEGA PRIVÉ" title="Built for trust, comfort and freedom" />
-        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {features.map((f) => (
-            <div key={f.title} className="card p-7">
-              <span className="grid h-12 w-12 place-items-center rounded-xl bg-gold/15 text-gold-dark">
-                <f.icon className="h-6 w-6" />
-              </span>
-              <h3 className="mt-5 font-semibold text-forest">{f.title}</h3>
-              <p className="mt-2 text-sm text-ink/60">{f.text}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ===== SAFETY ===== */}
-      <section id="safety" className="bg-forest py-20 text-white">
-        <div className="container-page grid items-center gap-12 lg:grid-cols-2">
+    <div className="ride-page">
+      <div className="ride-home-layout mx-auto max-w-[80rem] px-4 sm:px-6 lg:px-8">
+        <section className="ride-home-content px-0 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-7 sm:pt-10 lg:pt-4">
+        <div id="how" className="mb-7 flex items-center justify-between">
           <div>
-            <span className="eyebrow text-gold">Safety first</span>
-            <h2 className="mt-3 font-display text-3xl font-semibold sm:text-4xl">
-              Every journey starts with verification
-            </h2>
-            <p className="mt-4 text-white/70">
-              We don't allow unverified drivers or unapproved vehicles on the road. Administrators review
-              documents and approve each driver and vehicle before any journey is published.
-            </p>
-            <ul className="mt-6 space-y-3">
-              {[
-                'Identity and licence verification for every driver',
-                'Vehicle registration and insurance document review',
-                'Passenger ratings after every completed journey',
-                'Live tracking for confirmed bookings',
-              ].map((t) => (
-                <li key={t} className="flex items-start gap-3 text-white/80">
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-gold" />
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ul>
+            <p className="text-xs font-medium tracking-wide text-white/45">Tega Privé · Rwanda</p>
+            <h1 className="mt-1 text-[clamp(1.7rem,3vw,2.4rem)] font-semibold leading-tight tracking-[-0.04em] text-white">
+              Where do you want to go?
+            </h1>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-8 backdrop-blur">
-            <ShieldCheck className="h-10 w-10 text-gold" />
-            <p className="mt-4 font-display text-2xl">A marketplace you can trust</p>
-            <p className="mt-2 text-sm text-white/60">
-              Verification, approval and ratings are built into the platform — not optional extras.
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[color:var(--ride-lime)] text-sm font-bold text-[#15180d]">
+            {user?.firstName.slice(0, 1).toUpperCase() ?? 'T'}
+          </div>
+        </div>
+
+        <div id="safety" className="mb-5 flex items-center gap-3 rounded-full border border-white/[0.07] bg-white/[0.035] py-2 pl-2 pr-4">
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-[color:var(--ride-lime)]/10 text-[color:var(--ride-lime)]">
+            <ShieldCheck className="h-4 w-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-semibold text-white">{featuredJourney ? featuredJourney.driverName : user ? `Hi, ${user.firstName}` : 'Your next ride starts here'}</p>
+            <p className="truncate text-[11px] text-white/45">
+              {featuredJourney
+                ? `${featuredJourney.vehicleMake} ${featuredJourney.vehicleModel} · ${featuredJourney.driverRating.toFixed(1)} rating`
+                : 'Verified drivers across Rwanda'}
             </p>
           </div>
+          <span className="flex items-center gap-1 text-xs text-white/65">
+            <Star className="h-3 w-3 fill-[color:var(--ride-lime)] text-[color:var(--ride-lime)]" />
+            {featuredJourney ? featuredJourney.driverRating.toFixed(1) : 'Trusted rides'}
+          </span>
         </div>
-      </section>
 
-      {/* ===== BECOME A DRIVER ===== */}
-      <section id="drivers" className="container-page py-20">
-        <div className="overflow-hidden rounded-3xl border border-line bg-mist p-8 sm:p-12">
-          <div className="grid items-center gap-10 lg:grid-cols-2">
-            <div>
-              <span className="eyebrow">Become a driver</span>
-              <h2 className="mt-3 font-display text-3xl font-semibold text-forest sm:text-4xl">
-                Turn your vehicle into income
-              </h2>
-              <p className="mt-4 text-ink/60">
-                Register, verify your identity and vehicle, get approved, and publish journeys on your schedule.
-                Track your earnings and ratings in one dashboard.
-              </p>
-              <div className="mt-6">
-                <Button onClick={() => navigate('/register')} size="lg">
-                  Get started <ArrowRight className="h-4 w-4" />
-                </Button>
+        <form onSubmit={onSearch}>
+          <div id="destinations">
+            <LocationInputCard
+              locations={locations}
+              from={from}
+              to={to}
+              onFromChange={(value) => { setFrom(value); setFormError(null) }}
+              onToChange={(value) => { setTo(value); setFormError(null) }}
+              onSwap={swapLocations}
+              loading={locationsLoading}
+            />
+          </div>
+
+          {formError && <p role="alert" className="mt-3 rounded-xl border border-amber-200/10 bg-amber-200/[0.05] px-4 py-3 text-sm text-amber-100/85">{formError}</p>}
+
+          {locationsError && (
+            <div role="alert" className="mt-3 flex items-center gap-3 rounded-2xl border border-white/10 bg-[#1b1f23] p-4">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/5 text-white/60"><CircleHelp className="h-4 w-4" /></span>
+              <div className="flex-1">
+                <p className="text-sm font-medium text-white">We couldn't load the cities</p>
+                <p className="mt-0.5 text-xs text-white/45">Please check your connection and try again.</p>
               </div>
+              <button type="button" onClick={() => refetch()} className="rounded-full bg-[color:var(--ride-lime)] px-4 py-2 text-xs font-bold text-[#15180d] transition hover:brightness-105">
+                Retry
+              </button>
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              {[
-                { icon: Car, label: 'Register your vehicle' },
-                { icon: ShieldCheck, label: 'Get verified & approved' },
-                { icon: Route, label: 'Publish your journeys' },
-                { icon: Star, label: 'Earn & get rated' },
-              ].map((b) => (
-                <div key={b.label} className="rounded-2xl bg-white p-5 shadow-card">
-                  <b.icon className="h-6 w-6 text-gold-dark" />
-                  <p className="mt-3 text-sm font-medium text-forest">{b.label}</p>
-                </div>
+          )}
+
+          <div className="mt-4 flex rounded-full bg-[#1b1f23] p-1">
+            <button type="button" onClick={() => setRideMode('driver')} className={`flex flex-1 items-center justify-center gap-2 rounded-full py-3 text-sm font-semibold transition ${rideMode === 'driver' ? 'bg-[color:var(--ride-lime)] text-[#15180d]' : 'text-white/55 hover:text-white'}`}>
+              <CarFront className="h-4 w-4" /> Driver
+            </button>
+            <button type="button" onClick={() => setRideMode('package')} className={`flex flex-1 items-center justify-center gap-2 rounded-full py-3 text-sm font-semibold transition ${rideMode === 'package' ? 'bg-[color:var(--ride-lime)] text-[#15180d]' : 'text-white/55 hover:text-white'}`}>
+              <Package className="h-4 w-4" /> Package
+              <span className={`rounded-full px-2 py-0.5 text-[9px] uppercase tracking-wide ${rideMode === 'package' ? 'bg-black/10 text-black/60' : 'bg-white/10 text-white/45'}`}>Soon</span>
+            </button>
+          </div>
+
+          <div className="ride-card mt-4 p-4 sm:p-5">
+            <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">When and who is travelling?</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-black/10 px-3 py-3">
+                <CalendarDays className="h-4 w-4 shrink-0 text-[color:var(--ride-lime)]" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[10px] text-white/40">Travel date</span>
+                  <input aria-label="Travel date" type="date" min={getLocalDateString()} value={date} onInvalid={(event) => { event.preventDefault(); setFormError('Choose today or a future date.') }} onChange={(event) => { setDate(event.target.value); setFormError(null) }} className="ride-field mt-1 text-sm" />
+                </span>
+              </label>
+              <label className="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-black/10 px-3 py-3">
+                <Users className="h-4 w-4 shrink-0 text-[color:var(--ride-lime)]" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[10px] text-white/40">Passengers</span>
+                  <select aria-label="Passengers" value={passengers} onChange={(event) => { setPassengers(event.target.value); setFormError(null) }} className="ride-field mt-1 text-sm">
+                    {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n} passenger{n === 1 ? '' : 's'}</option>)}
+                  </select>
+                </span>
+              </label>
+            </div>
+            <Button type="submit" size="lg" className="ride-primary mt-4 h-12 w-full rounded-full font-semibold" disabled={rideMode === 'package'}>
+              <Search className="h-4 w-4" /> {rideMode === 'package' ? 'Packages coming soon' : 'Find a ride'}
+            </Button>
+          </div>
+        </form>
+
+        <div className="mt-7">
+          <RideSectionTitle action={<button type="button" onClick={() => navigate('/search')} className="text-xs font-medium text-[color:var(--ride-lime)]">See all <ChevronRight className="inline h-3.5 w-3.5" /></button>}>
+            {rideOptions ? `Rides ${from} → ${to}` : 'Choose your ride'}
+          </RideSectionTitle>
+          {journeysError ? (
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#1b1f23] p-4">
+              <span className="text-xs text-white/55">Ride fares could not be loaded.</span>
+              <button type="button" onClick={() => retryJourneys()} className="rounded-full bg-[color:var(--ride-lime)] px-4 py-2 text-xs font-bold text-[#15180d]">Retry</button>
+            </div>
+          ) : journeysLoading ? (
+            <div className="ride-home-options">
+              {[1, 2, 3].map((item) => <div key={item} className="ride-skeleton h-32 min-w-[164px] flex-1 rounded-[22px]" />)}
+            </div>
+          ) : rideOptions?.length ? (
+            <div className="ride-home-options">
+              {rideOptions.map((journey, index) => (
+                <RideTypeCard
+                  key={journey.id}
+                  title={rideLabel(journey.vehicleCategory)}
+                  eta={journey.estimatedArrival ? `${Math.max(1, Math.round((new Date(journey.estimatedArrival).getTime() - new Date(journey.departureTime).getTime()) / 60000))}` : '—'}
+                  seats={journey.availableSeats}
+                  price={formatRwf(journey.pricePerSeat)}
+                  selected={index === 0}
+                  onClick={() => navigate(`/journeys/${journey.id}`)}
+                />
               ))}
             </div>
-          </div>
+          ) : (
+            <div className="ride-card rounded-[22px] p-5 text-sm text-white/50">
+              {from && to && date
+                ? 'No rides are available for this route and date yet.'
+                : 'Choose a route and travel date to see available rides and prices.'}
+            </div>
+          )}
+          <p className="mt-3 flex items-center gap-1.5 text-[11px] text-white/35"><Clock3 className="h-3 w-3" /> Live fares appear after you choose a route and date.</p>
         </div>
-      </section>
-
-      {/* ===== FAQ ===== */}
-      <section id="faq" className="container-page py-20">
-        <SectionHeading eyebrow="FAQ" title="Questions, answered" />
-        <div className="mt-10 max-w-3xl divide-y divide-line rounded-2xl border border-line bg-white">
-          {faqs.map((f, i) => {
-            const open = openFaq === i
-            return (
-              <div key={f.q}>
-                <button
-                  onClick={() => setOpenFaq(open ? null : i)}
-                  className="flex w-full items-center justify-between gap-4 p-5 text-left"
-                >
-                  <span className="font-medium text-forest">{f.q}</span>
-                  <ChevronDown
-                    className={`h-5 w-5 shrink-0 text-gold-dark transition ${open ? 'rotate-180' : ''}`}
-                  />
-                </button>
-                {open && <p className="px-5 pb-5 text-sm text-ink/60">{f.a}</p>}
-              </div>
-            )
-          })}
+        <div className="mt-8 flex items-center justify-center gap-2 text-[11px] text-white/35">
+          <Check className="h-3 w-3 text-[color:var(--ride-lime)]" /> Secure bookings · Transparent per-seat pricing
         </div>
-      </section>
+        <details id="faq" className="mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4 text-sm">
+          <summary className="cursor-pointer font-semibold text-white/75">How are drivers verified?</summary>
+          <p className="mt-3 text-xs leading-relaxed text-white/45">Drivers and vehicles are reviewed before journeys can be offered. Booking and payment continue through the existing secure flow.</p>
+        </details>
+        </section>
+        {showTabletMap && (
+          <aside className="ride-home-map">
+            <RouteMap from={from} to={to} showRoute={Boolean(from && to)} className="h-full w-full" />
+          </aside>
+        )}
+      </div>
     </div>
   )
 }

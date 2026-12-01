@@ -1,20 +1,19 @@
 import type { Config } from 'tailwindcss'
 
-// TEGA PRIVÉ brand palette
-// Deep forest green #101C19 · White #FFFFFF · Champagne gold #C5A46D · Light grey #F5F6F4 · Dark text #202824
+// TEGA PRIVÉ brand palette. Gold utility names remain as compatibility aliases.
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
         forest: { DEFAULT: '#101C19', light: '#1B2A24', deep: '#0B1311' },
-        gold: { DEFAULT: '#C5A46D', light: '#D8BE93', dark: '#A88754' },
+        gold: { DEFAULT: '#D8F34A', light: '#E4F87D', dark: '#C6E23A' },
         mist: '#F5F6F4',
         ink: '#202824',
         line: '#E4E7E2',
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        sans: ['Manrope', 'Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
         display: ['Georgia', 'Cambria', 'Times New Roman', 'serif'],
       },
       boxShadow: {

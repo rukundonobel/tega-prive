@@ -1,0 +1,19 @@
+{
+  "name": "TEGA PRIVÉ — Rwanda Rides",
+  "short_name": "TEGA PRIVÉ",
+  "description": "Book verified inter-province rides across Rwanda.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0d0f",
+  "theme_color": "#0b0d0f",
+  "icons": [
+    {
+      "src": "/pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

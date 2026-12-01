@@ -50,9 +50,9 @@ export default function AdminLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-mist">
+    <div className="min-h-[100dvh] bg-mist">
       {/* Mobile header */}
-      <div className="flex items-center justify-between border-b border-line bg-forest px-4 py-3 md:hidden">
+      <div className="flex items-center justify-between border-b border-line bg-forest px-4 py-3 lg:hidden">
         <Logo onLight />
         <button
           onClick={() => setMobileOpen((v) => !v)}
@@ -64,8 +64,8 @@ export default function AdminLayout() {
 
       {/* Mobile nav drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden">
-          <div className="w-72 bg-forest py-4 px-3 overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div className="w-[min(18rem,88vw)] overflow-y-auto bg-forest px-3 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <div className="mb-4 px-3">
               <Logo onLight />
             </div>
@@ -96,8 +96,8 @@ export default function AdminLayout() {
 
       <div className="mx-auto flex max-w-7xl">
         {/* Desktop sidebar */}
-        <aside className="hidden w-64 shrink-0 md:block">
-          <div className="sticky top-0 h-screen overflow-y-auto bg-forest py-6">
+        <aside className="hidden w-[clamp(14rem,20vw,16rem)] shrink-0 lg:block">
+          <div className="sticky top-0 h-[100dvh] overflow-y-auto bg-forest py-6">
             <div className="px-5 pb-4">
               <Logo onLight />
             </div>

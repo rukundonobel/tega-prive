@@ -15,13 +15,16 @@ function ScrollToHash() {
 }
 
 export default function PublicLayout() {
+  const { pathname } = useLocation()
+  const rideFlowScreen = pathname === '/' || pathname === '/search' || /^\/journeys\/[^/]+$/.test(pathname)
+
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-[100dvh] flex-col">
       <PublicNavbar />
-      <main className="flex-1">
+      <main className={rideFlowScreen ? 'flex-1' : 'flex-1 pb-[calc(var(--mobile-nav-height)+env(safe-area-inset-bottom))] sm:pb-0'}>
         <Outlet />
       </main>
-      <Footer />
+      {!rideFlowScreen && <Footer />}
       <ScrollToHash />
     </div>
   )

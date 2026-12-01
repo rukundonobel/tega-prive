@@ -55,7 +55,7 @@ export default function PaymentPage() {
   })
 
   if (!booking) {
-    return <div className="grid min-h-screen place-items-center bg-mist"><Spinner className="h-8 w-8" /></div>
+    return <div className="grid min-h-[100dvh] place-items-center bg-mist"><Spinner className="h-8 w-8" /></div>
   }
 
   if (step === 'done') {
@@ -157,7 +157,7 @@ export default function PaymentPage() {
           {error && <p className="text-sm text-red-600">{error}</p>}
 
           {/* Fixed bottom CTA on mobile */}
-          <div className="fixed bottom-0 left-0 right-0 border-t border-line bg-white p-4 sm:static sm:border-0 sm:p-0">
+          <div className="fixed bottom-[calc(var(--mobile-nav-height)+env(safe-area-inset-bottom))] left-0 right-0 z-40 border-t border-line bg-white p-4 sm:static sm:border-0 sm:p-0">
             <Button
               className="w-full text-base"
               size="lg"

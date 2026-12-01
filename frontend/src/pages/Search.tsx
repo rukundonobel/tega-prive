@@ -2,12 +2,22 @@ import { useState, type FormEvent } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
-  MapPin, CalendarDays, Users, Car, Star, ArrowRight,
-  Wind, Luggage, Clock, ChevronRight, SearchX,
+  CalendarDays,
+  CarFront,
+  ChevronRight,
+  Clock3,
+  MapPin,
+  Search,
+  SearchX,
+  ShieldCheck,
+  Star,
+  Users,
 } from 'lucide-react'
-import { locationsService, journeysService } from '@/services/journeys.service'
-import { Button, Spinner } from '@/components/ui'
+import { Button } from '@/components/ui'
+import { LocationInputCard, RouteMap } from '@/components/ride/RideComponents'
+import { journeysService, locationsService } from '@/services/journeys.service'
 import type { Journey } from '@/types'
+import { useIsDesktop } from '@/hooks/useMediaQuery'
 
 function formatTime(iso: string) {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -15,272 +25,217 @@ function formatTime(iso: string) {
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
 }
-function formatRwf(n: number) {
-  return new Intl.NumberFormat('en-RW', { style: 'currency', currency: 'RWF', maximumFractionDigits: 0 }).format(n)
+function formatRwf(amount: number) {
+  return new Intl.NumberFormat('en-RW', { style: 'currency', currency: 'RWF', maximumFractionDigits: 0 }).format(amount)
+}
+function rideLabel(category: string) {
+  if (category === 'LUXURY') return 'Luxury'
+  if (category === 'SUV' || category === 'VAN') return 'Comfort'
+  return 'Standard'
+}
+
+function getLocalDateString() {
+  const date = new Date()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
 }
 
 function JourneyCard({ journey }: { journey: Journey }) {
   const navigate = useNavigate()
   return (
-    <div className="card overflow-hidden transition hover:shadow-card-hover">
-      {/* Vehicle photo strip */}
-      <div className="relative h-32 bg-mist sm:h-40">
+    <article className="ride-card overflow-hidden transition duration-200 hover:-translate-y-1 hover:border-white/20">
+      <div className="relative h-36 overflow-hidden bg-[#121619]">
         {journey.vehiclePrimaryPhotoUrl ? (
-          <img
-            src={journey.vehiclePrimaryPhotoUrl}
-            alt={`${journey.vehicleMake} ${journey.vehicleModel}`}
-            className="h-full w-full object-cover"
-          />
+          <img src={journey.vehiclePrimaryPhotoUrl} alt={`${journey.vehicleMake} ${journey.vehicleModel}`} loading="lazy" decoding="async" className="h-full w-full max-w-full object-cover opacity-85" />
         ) : (
-          <div className="grid h-full place-items-center text-ink/20">
-            <Car className="h-10 w-10" />
-          </div>
+          <div className="grid h-full place-items-center text-white/25"><CarFront className="h-12 w-12" /></div>
         )}
-        <span className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-forest">
-          {journey.availableSeats} seat{journey.availableSeats !== 1 ? 's' : ''} left
+        <span className="absolute right-3 top-3 rounded-full border border-white/10 bg-[#0b0d0f]/80 px-3 py-1.5 text-xs font-medium text-white backdrop-blur">
+          {journey.availableSeats} seat{journey.availableSeats === 1 ? '' : 's'} left
         </span>
       </div>
-
       <div className="p-4 sm:p-5">
-        {/* Route + time */}
-        <div className="flex items-center gap-2 text-sm font-medium text-forest">
-          <MapPin className="h-3.5 w-3.5 shrink-0 text-gold-dark" />
-          {journey.originName}
-          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink/30" />
-          <MapPin className="h-3.5 w-3.5 shrink-0 text-gold-dark" />
-          {journey.destinationName}
+        <div className="flex items-center justify-between gap-3">
+          <span className="rounded-full bg-[color:var(--ride-lime)]/10 px-3 py-1 text-[11px] font-semibold text-[color:var(--ride-lime)]">{rideLabel(journey.vehicleCategory)}</span>
+          <span className="flex items-center gap-1 text-xs text-white/65"><Clock3 className="h-3.5 w-3.5" />{formatTime(journey.departureTime)} · {formatDate(journey.departureTime)}</span>
         </div>
-
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink/60">
-          <span className="flex items-center gap-1">
-            <Clock className="h-3.5 w-3.5" />
-            {formatDate(journey.departureTime)} · {formatTime(journey.departureTime)}
-          </span>
-          {journey.estimatedArrival && (
-            <span className="text-ink/40">→ {formatTime(journey.estimatedArrival)}</span>
-          )}
+        <div className="mt-4 flex items-center gap-2 text-sm font-medium text-white">
+          <MapPin className="h-4 w-4 shrink-0 text-[color:var(--ride-lime)]" />
+          <span className="truncate">{journey.originName}</span>
+          <span className="text-white/30">→</span>
+          <span className="truncate">{journey.destinationName}</span>
         </div>
-
-        {/* Driver + vehicle */}
-        <div className="mt-4 flex items-center gap-3">
-          <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-mist text-xs font-semibold text-forest">
-            {journey.driverPhotoUrl ? (
-              <img src={journey.driverPhotoUrl} alt={journey.driverName} className="h-full w-full object-cover" />
-            ) : (
-              journey.driverName.charAt(0)
-            )}
+        <div className="mt-4 flex items-center gap-3 border-t border-white/[0.08] pt-4">
+          <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-[color:var(--ride-lime)]/15 text-sm font-bold text-[color:var(--ride-lime)]">
+            {journey.driverPhotoUrl ? <img src={journey.driverPhotoUrl} alt={journey.driverName} loading="lazy" decoding="async" className="h-full w-full max-w-full object-cover" /> : journey.driverName.slice(0, 1)}
           </div>
-          <div className="min-w-0">
-            <p className="truncate font-medium text-forest">{journey.driverName}</p>
-            <div className="flex items-center gap-1 text-xs text-ink/50">
-              <Star className="h-3 w-3 fill-gold text-gold" />
-              {journey.driverRating.toFixed(1)}
-              <span className="text-ink/30">·</span>
-              {journey.vehicleMake} {journey.vehicleModel}
-            </div>
-          </div>
-        </div>
-
-        {/* Amenities */}
-        <div className="mt-3 flex flex-wrap gap-2">
-          <span className="flex items-center gap-1 rounded-full bg-mist px-2.5 py-1 text-xs text-ink/60">
-            <Users className="h-3.5 w-3.5" /> {journey.vehicleCategory}
-          </span>
-          {journey.vehicleHasAc && (
-            <span className="flex items-center gap-1 rounded-full bg-mist px-2.5 py-1 text-xs text-ink/60">
-              <Wind className="h-3.5 w-3.5" /> A/C
-            </span>
-          )}
-          <span className="flex items-center gap-1 rounded-full bg-mist px-2.5 py-1 text-xs text-ink/60">
-            <Luggage className="h-3.5 w-3.5" /> Luggage ok
-          </span>
-        </div>
-
-        {/* Price + CTA */}
-        <div className="mt-4 flex items-center justify-between">
-          <div>
-            <p className="font-display text-xl font-semibold text-forest">
-              {formatRwf(journey.pricePerSeat)}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-white">{journey.driverName}</p>
+            <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-white/45">
+              <Star className="h-3 w-3 shrink-0 fill-[color:var(--ride-lime)] text-[color:var(--ride-lime)]" />
+              {journey.driverRating.toFixed(1)} <span className="text-white/20">·</span> {journey.vehicleMake} {journey.vehicleModel}
             </p>
-            <p className="text-xs text-ink/50">per seat</p>
           </div>
-          <Button
-            size="sm"
-            onClick={() => navigate(`/journeys/${journey.id}`)}
-          >
-            Book now <ChevronRight className="h-4 w-4" />
-          </Button>
+          {journey.driverVerified && <ShieldCheck className="h-4 w-4 shrink-0 text-[color:var(--ride-lime)]" />}
+        </div>
+        <div className="mt-4 flex items-end justify-between gap-3">
+          <div>
+            <p className="text-lg font-semibold text-white">{formatRwf(journey.pricePerSeat)}</p>
+            <p className="text-[11px] text-white/40">per seat · {journey.vehicleSeats} seats</p>
+          </div>
+          <button type="button" onClick={() => navigate(`/journeys/${journey.id}`)} className="inline-flex h-10 items-center gap-2 rounded-full bg-[color:var(--ride-lime)] px-4 text-xs font-bold text-[#15180d] transition hover:brightness-105 active:scale-95">
+            Select ride <ChevronRight className="h-4 w-4" />
+          </button>
         </div>
       </div>
-    </div>
+    </article>
   )
 }
 
-export default function Search() {
+export default function SearchPage() {
+  const isDesktop = useIsDesktop()
   const [searchParams, setSearchParams] = useSearchParams()
-
   const [from, setFrom] = useState(searchParams.get('from') ?? '')
   const [to, setTo] = useState(searchParams.get('to') ?? '')
   const [date, setDate] = useState(searchParams.get('date') ?? '')
   const [seats, setSeats] = useState(Number(searchParams.get('passengers') ?? 1))
+  const [formError, setFormError] = useState<string | null>(null)
 
-  const { data: locations } = useQuery({
+  const { data: locations, isLoading: locationsLoading, isError: locationsError, refetch } = useQuery({
     queryKey: ['locations'],
     queryFn: locationsService.list,
   })
+  const originId = locations?.find((location) => location.name === from)?.id
+  const destinationId = locations?.find((location) => location.name === to)?.id
 
-  const originId = locations?.find((l) => l.name === from)?.id
-  const destinationId = locations?.find((l) => l.name === to)?.id
-
-  const { data: results, isLoading, isFetching } = useQuery({
+  const { data: results, isLoading, isFetching, isError, refetch: retrySearch } = useQuery({
     queryKey: ['journeys', 'search', originId, destinationId, date, seats],
-    queryFn: () =>
-      journeysService.search({ originId: originId!, destinationId: destinationId!, date, seats }),
-    enabled: !!originId && !!destinationId && !!date,
+    queryFn: () => journeysService.search({ originId: originId!, destinationId: destinationId!, date, seats }),
+    enabled: !!originId && !!destinationId && !!date && date >= getLocalDateString() && seats > 0 && from !== to,
   })
 
-  const onSearch = (e: FormEvent) => {
-    e.preventDefault()
-    const p = new URLSearchParams()
-    if (from) p.set('from', from)
-    if (to) p.set('to', to)
-    if (date) p.set('date', date)
-    if (seats !== 1) p.set('passengers', String(seats))
-    setSearchParams(p)
+  const onSearch = (event: FormEvent) => {
+    event.preventDefault()
+    if (!from.trim() || !to.trim()) {
+      setFormError('Choose both a pick-up and a destination.')
+      return
+    }
+    if (from === to) {
+      setFormError('Choose two different cities for your journey.')
+      return
+    }
+    if (!originId || !destinationId) {
+      setFormError('Choose each city from the suggestions so we can find matching rides.')
+      return
+    }
+    if (!date) {
+      setFormError('Choose a travel date to find available rides.')
+      return
+    }
+    if (date < getLocalDateString()) {
+      setFormError('Choose today or a future date.')
+      return
+    }
+    setFormError(null)
+    const params = new URLSearchParams()
+    params.set('from', from)
+    params.set('to', to)
+    params.set('date', date)
+    if (seats !== 1) params.set('passengers', String(seats))
+    setSearchParams(params)
   }
-
-  const hasSearched = !!originId && !!destinationId && !!date
+  const swapLocations = () => {
+    setFrom(to)
+    setTo(from)
+    setFormError(null)
+  }
+  const hasSearched = !!originId && !!destinationId && !!date && date >= getLocalDateString() && seats > 0 && from !== to
   const busy = isLoading || isFetching
 
   return (
-    <div className="container-page py-6 sm:py-10">
-      {/* Search form — sticky on mobile so it stays accessible while scrolling */}
-      <form
-        onSubmit={onSearch}
-        className="sticky top-16 z-30 rounded-2xl border border-line bg-white p-4 shadow-card sm:static sm:shadow-none"
-      >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {/* From */}
-          <div>
-            <label className="label">From</label>
-            <div className="flex items-center gap-2 rounded-xl border border-line px-3 focus-within:border-gold focus-within:ring-2 focus-within:ring-gold/30">
-              <MapPin className="h-4 w-4 shrink-0 text-gold-dark" />
-              <select
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-                className="h-11 w-full bg-transparent outline-none"
-              >
-                <option value="">Select city</option>
-                {locations?.map((l) => (
-                  <option key={l.id} value={l.name}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* To */}
-          <div>
-            <label className="label">To</label>
-            <div className="flex items-center gap-2 rounded-xl border border-line px-3 focus-within:border-gold focus-within:ring-2 focus-within:ring-gold/30">
-              <MapPin className="h-4 w-4 shrink-0 text-gold-dark" />
-              <select
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                className="h-11 w-full bg-transparent outline-none"
-              >
-                <option value="">Select city</option>
-                {locations?.map((l) => (
-                  <option key={l.id} value={l.name}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Date */}
-          <div>
-            <label className="label">Date</label>
-            <div className="flex items-center gap-2 rounded-xl border border-line px-3 focus-within:border-gold focus-within:ring-2 focus-within:ring-gold/30">
-              <CalendarDays className="h-4 w-4 shrink-0 text-gold-dark" />
-              <input
-                type="date"
-                value={date}
-                min={new Date().toISOString().split('T')[0]}
-                onChange={(e) => setDate(e.target.value)}
-                className="h-11 w-full bg-transparent outline-none"
-              />
-            </div>
-          </div>
-
-          {/* Seats */}
-          <div>
-            <label className="label">Seats</label>
-            <div className="flex items-center gap-2 rounded-xl border border-line px-3 focus-within:border-gold focus-within:ring-2 focus-within:ring-gold/30">
-              <Users className="h-4 w-4 shrink-0 text-gold-dark" />
-              <select
-                value={seats}
-                onChange={(e) => setSeats(Number(e.target.value))}
-                className="h-11 w-full bg-transparent outline-none"
-              >
-                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                  <option key={n} value={n}>
-                    {n} passenger{n !== 1 ? 's' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+    <div className="ride-page">
+      <div className="ride-search-layout px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-7 sm:px-6 sm:pt-10 lg:px-8">
+        <section className="min-w-0">
+        <div className="mb-6">
+          <p className="text-xs font-medium uppercase tracking-[0.16em] text-[color:var(--ride-lime)]">Ride search</p>
+          <h1 className="mt-2 text-[clamp(1.6rem,3vw,2.2rem)] font-semibold tracking-tight text-white">Find your next ride</h1>
+          <p className="mt-2 text-sm text-white/45">Compare verified drivers and clear per-seat pricing.</p>
         </div>
-
-        <Button type="submit" className="mt-4 w-full sm:w-auto">
-          Search rides
-        </Button>
-      </form>
-
-      {/* Results */}
-      <div className="mt-6 sm:mt-8">
-        {busy && (
-          <div className="grid place-items-center py-20">
-            <Spinner className="h-8 w-8" />
-          </div>
-        )}
-
-        {!busy && hasSearched && results && results.length > 0 && (
-          <>
-            <p className="mb-4 text-sm text-ink/60">
-              {results.length} ride{results.length !== 1 ? 's' : ''} found · {from} → {to}
-            </p>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {results.map((j) => (
-                <JourneyCard key={j.id} journey={j} />
-              ))}
+        <form onSubmit={onSearch} className="ride-card p-4 sm:p-5">
+          <LocationInputCard
+            locations={locations}
+            from={from}
+            to={to}
+            onFromChange={(value) => { setFrom(value); setFormError(null) }}
+            onToChange={(value) => { setTo(value); setFormError(null) }}
+            onSwap={swapLocations}
+            loading={locationsLoading}
+          />
+          {formError && <p role="alert" className="mt-3 rounded-xl border border-amber-200/10 bg-amber-200/[0.05] px-4 py-3 text-sm text-amber-100/85">{formError}</p>}
+          {locationsError && (
+            <div role="alert" className="mt-3 flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-black/10 p-4">
+              <div>
+                <p className="text-sm font-medium text-white">Cities couldn't be loaded</p>
+                <p className="mt-1 text-xs text-white/45">Check your connection and retry.</p>
+              </div>
+              <button type="button" onClick={() => refetch()} className="rounded-full bg-[color:var(--ride-lime)] px-4 py-2 text-xs font-bold text-[#15180d]">Retry</button>
             </div>
-          </>
-        )}
+          )}
+          <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+            <label className="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-black/10 px-3 py-3">
+              <CalendarDays className="h-4 w-4 text-[color:var(--ride-lime)]" />
+              <span className="flex-1"><span className="block text-[10px] text-white/40">Travel date</span><input aria-label="Travel date" type="date" min={getLocalDateString()} value={date} onInvalid={(event) => { event.preventDefault(); setFormError('Choose today or a future date.') }} onChange={(event) => { setDate(event.target.value); setFormError(null) }} className="ride-field mt-1 text-sm" /></span>
+            </label>
+            <label className="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-black/10 px-3 py-3">
+              <Users className="h-4 w-4 text-[color:var(--ride-lime)]" />
+              <span className="flex-1"><span className="block text-[10px] text-white/40">Passengers</span><select aria-label="Passengers" value={seats} onChange={(event) => { setSeats(Number(event.target.value)); setFormError(null) }} className="ride-field mt-1 text-sm">{[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n} passenger{n === 1 ? '' : 's'}</option>)}</select></span>
+            </label>
+            <Button type="submit" className="ride-primary h-full min-h-12 rounded-full px-6 font-semibold"><Search className="h-4 w-4" /> Search</Button>
+          </div>
+          {from && to && from === to && <p role="alert" className="mt-3 text-xs text-amber-200">Choose two different cities for your journey.</p>}
+        </form>
 
-        {!busy && hasSearched && results && results.length === 0 && (
-          <div className="card p-10 text-center">
-            <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-mist">
-              <SearchX className="h-7 w-7 text-gold-dark" />
+        <div className="mt-7">
+          {busy && (
+            <>
+              <p className="mb-4 text-sm text-white/50">Finding available rides…</p>
+              <div className="ride-search-results">{[1, 2, 3].map((item) => <div key={item} className="ride-skeleton h-80 rounded-[24px]" />)}</div>
+            </>
+          )}
+          {!busy && isError && hasSearched && (
+            <div role="alert" className="ride-card p-8 text-center">
+              <SearchX className="mx-auto h-8 w-8 text-white/40" />
+              <p className="mt-4 font-semibold text-white">We couldn't find rides right now</p>
+              <p className="mt-2 text-sm text-white/45">Please try the search again.</p>
+              <button type="button" onClick={() => retrySearch()} className="mt-5 rounded-full bg-[color:var(--ride-lime)] px-5 py-2.5 text-sm font-bold text-[#15180d]">Retry search</button>
             </div>
-            <p className="mt-5 font-semibold text-forest">No rides found</p>
-            <p className="mt-1 text-sm text-ink/60">
-              No journeys available from <strong>{from}</strong> to <strong>{to}</strong> on this date.
-              Try a different date or fewer seats.
-            </p>
-          </div>
-        )}
-
-        {!hasSearched && (
-          <div className="card p-10 text-center">
-            <MapPin className="mx-auto h-10 w-10 text-gold/40" />
-            <p className="mt-4 text-sm text-ink/50">
-              Select a departure, destination and date above to search for available rides.
-            </p>
-          </div>
+          )}
+          {!busy && hasSearched && results && results.length > 0 && (
+            <>
+              <p className="mb-4 text-sm text-white/50"><span className="font-semibold text-white">{results.length} ride{results.length === 1 ? '' : 's'}</span> found · {from} → {to}</p>
+              <div className="ride-search-results">{results.map((journey) => <JourneyCard key={journey.id} journey={journey} />)}</div>
+            </>
+          )}
+          {!busy && hasSearched && results?.length === 0 && (
+            <div className="ride-card p-10 text-center">
+              <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-white/[0.06]"><SearchX className="h-6 w-6 text-white/50" /></div>
+              <p className="mt-5 font-semibold text-white">No rides found</p>
+              <p className="mx-auto mt-2 max-w-md text-sm text-white/45">There are no journeys from {from} to {to} on this date. Try changing the date or number of passengers.</p>
+            </div>
+          )}
+          {!hasSearched && (
+            <div className="ride-card flex items-center gap-4 p-6 text-sm text-white/50">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[color:var(--ride-lime)]/10 text-[color:var(--ride-lime)]"><MapPin className="h-5 w-5" /></span>
+              <span>Select your pick-up, destination and travel date to see available rides and prices.</span>
+            </div>
+          )}
+        </div>
+        </section>
+        {isDesktop && hasSearched && (
+          <aside className="ride-search-map">
+            <RouteMap from={from} to={to} className="h-full w-full" />
+          </aside>
         )}
       </div>
     </div>

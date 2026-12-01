@@ -17,9 +17,9 @@ export default function DriverLayout() {
   const navigate = useNavigate()
 
   return (
-    <div className="min-h-screen bg-mist">
+    <div className="min-h-[100dvh] bg-mist">
       <div className="mx-auto flex max-w-7xl">
-        <aside className="hidden w-64 shrink-0 border-r border-line bg-white md:block">
+        <aside className="hidden w-[clamp(14rem,20vw,16rem)] shrink-0 border-r border-line bg-white lg:block">
           <div className="px-5 py-6">
             <Logo />
           </div>
@@ -64,7 +64,7 @@ export default function DriverLayout() {
 
         <main className="min-w-0 flex-1">
           {/* Mobile top bar */}
-          <div className="flex items-center justify-between border-b border-line bg-white px-4 py-3 md:hidden">
+          <div className="flex items-center justify-between border-b border-line bg-white px-4 py-3 lg:hidden">
             <Logo />
             <Button
               variant="ghost"
